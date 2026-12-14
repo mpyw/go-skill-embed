@@ -504,7 +504,7 @@ func TestErrorsAreMatchable(t *testing.T) {
 // A script that loses its executable bit cannot be run by the agent. Nobody
 // edited it, so repairing it must not need --force.
 func TestLostExecutableBitIsRepaired(t *testing.T) {
-	skipWithoutExecutableBits(t)
+	skipInstallWithoutExecutableBits(t)
 	ctx := t.Context()
 	in, root := newInstaller(t)
 	dest := filepath.Join(root, "skills")
@@ -747,7 +747,7 @@ func TestInstallWithoutMetadataReadsAsForeign(t *testing.T) {
 // default rather than adding to it, which is visible in both directions, and
 // the same rule decides whether an installation is still intact.
 func TestInstallExecutableRuleDecidesTheMode(t *testing.T) {
-	skipWithoutExecutableBits(t)
+	skipInstallWithoutExecutableBits(t)
 	fsys := fstest.MapFS{
 		"skills/demo/SKILL.md":       &fstest.MapFile{Data: []byte("---\nname: demo\n---\n\n# Demo\n")},
 		"skills/demo/bin/tool":       &fstest.MapFile{Data: []byte("a program with no shebang\n")},
@@ -1637,7 +1637,7 @@ func installedDir(t *testing.T, in *skillembed.Installer, o skillembed.InstallOp
 	return targets[0].Dir
 }
 
-func actionFor(results []skillembed.InstallResult, name string) skillembed.Action {
+func installResultAction(results []skillembed.InstallResult, name string) skillembed.Action {
 	for _, r := range results {
 		if r.Skill.Name == name {
 			return r.Action
@@ -1646,7 +1646,7 @@ func actionFor(results []skillembed.InstallResult, name string) skillembed.Actio
 	return ""
 }
 
-func stateFor(statuses []skillembed.InstallStatus, name string) skillembed.State {
+func installStatusState(statuses []skillembed.InstallStatus, name string) skillembed.State {
 	for _, st := range statuses {
 		if st.Skill.Name == name {
 			return st.State
@@ -1685,7 +1685,7 @@ func TestUpgradeRemovesASkillTheBinaryNoLongerCarries(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := stateFor(statuses, "bare-skill"); got != skillembed.StateOrphaned {
+				if got := installStatusState(statuses, "bare-skill"); got != skillembed.StateOrphaned {
 					t.Errorf("state = %q, want %s", got, skillembed.StateOrphaned)
 				}
 			})
@@ -1708,7 +1708,7 @@ func TestUpgradeRemovesASkillTheBinaryNoLongerCarries(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := actionFor(results, "bare-skill"); got != skillembed.ActionRemoved {
+				if got := installResultAction(results, "bare-skill"); got != skillembed.ActionRemoved {
 					t.Errorf("dry run action = %q, want %s", got, skillembed.ActionRemoved)
 				}
 				if _, err := os.Stat(filepath.Join(dir, "bare-skill")); err != nil {
@@ -1721,7 +1721,7 @@ func TestUpgradeRemovesASkillTheBinaryNoLongerCarries(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := actionFor(results, "bare-skill"); got != skillembed.ActionRemoved {
+				if got := installResultAction(results, "bare-skill"); got != skillembed.ActionRemoved {
 					t.Errorf("action = %q, want %s", got, skillembed.ActionRemoved)
 				}
 				if _, err := os.Stat(filepath.Join(dir, "bare-skill")); !errors.Is(err, fs.ErrNotExist) {
@@ -1800,7 +1800,7 @@ func TestTheSweepClaimsOnlyThisToolsOwnWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Into this tool's own directory as well, under a name it does not carry.
-	copyTree(t, filepath.Join(otherDir, "bare-skill"), filepath.Join(dir, "othertools-skill"))
+	copyInstalledTree(t, filepath.Join(otherDir, "bare-skill"), filepath.Join(dir, "othertools-skill"))
 	if err := os.WriteFile(filepath.Join(dir, "notes.md"), []byte("mine\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1836,7 +1836,7 @@ func TestAnEditedForkIsNeverSwept(t *testing.T) {
 	dir := installedDir(t, old, opts)
 
 	fork := filepath.Join(dir, "bare-skill-mine")
-	copyTree(t, filepath.Join(dir, "bare-skill"), fork)
+	copyInstalledTree(t, filepath.Join(dir, "bare-skill"), fork)
 	body, err := os.ReadFile(filepath.Join(fork, skillembed.SkillFile))
 	if err != nil {
 		t.Fatal(err)
@@ -1877,7 +1877,7 @@ func TestAnEditedForkIsNeverSwept(t *testing.T) {
 func TestASpellingOfAnInstalledSkillIsNotSweptAway(t *testing.T) {
 	ctx := t.Context()
 	in, root := newInstaller(t)
-	if !foldsCase(t, root) {
+	if !installRootFoldsCase(t, root) {
 		t.Skip("this file system does not fold case, so the two names are two directories")
 	}
 	opts := skillembed.InstallOptions{Agents: []skillembed.AgentSelector{"claude-code"}}
@@ -1903,9 +1903,9 @@ func TestASpellingOfAnInstalledSkillIsNotSweptAway(t *testing.T) {
 	}
 }
 
-// foldsCase reports whether the file system under dir answers to more than one
-// spelling of a name.
-func foldsCase(t *testing.T, dir string) bool {
+// installRootFoldsCase reports whether the file system under dir answers to
+// more than one spelling of a name.
+func installRootFoldsCase(t *testing.T, dir string) bool {
 	t.Helper()
 	probe := filepath.Join(dir, "CaseProbe")
 	if err := os.MkdirAll(probe, 0o755); err != nil {
@@ -1967,7 +1967,7 @@ func TestAnOrphanCanBeNamed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Uninstall = %v, want nil", err)
 	}
-	if got := actionFor(results, "bare-skill"); got != skillembed.ActionRemoved {
+	if got := installResultAction(results, "bare-skill"); got != skillembed.ActionRemoved {
 		t.Errorf("action = %q, want %s", got, skillembed.ActionRemoved)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "bare-skill")); !errors.Is(err, fs.ErrNotExist) {
@@ -1984,7 +1984,7 @@ func TestAnOrphanCanBeNamed(t *testing.T) {
 	}
 }
 
-func copyTree(t *testing.T, from, to string) {
+func copyInstalledTree(t *testing.T, from, to string) {
 	t.Helper()
 	err := filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -2006,10 +2006,10 @@ func copyTree(t *testing.T, from, to string) {
 	}
 }
 
-// skipWithoutExecutableBits skips a test that reads a mode back off the disk.
+// skipInstallWithoutExecutableBits skips a test that reads a mode back off the disk.
 // Windows has none to read, so a chmod there says nothing. modesMatter in
 // internal/skillfs is the same rule, unexported.
-func skipWithoutExecutableBits(t *testing.T) {
+func skipInstallWithoutExecutableBits(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the platform carries no executable bit")
