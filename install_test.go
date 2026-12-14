@@ -504,7 +504,7 @@ func TestErrorsAreMatchable(t *testing.T) {
 // A script that loses its executable bit cannot be run by the agent. Nobody
 // edited it, so repairing it must not need --force.
 func TestLostExecutableBitIsRepaired(t *testing.T) {
-	skipWithoutInstalledModes(t)
+	skipInstallWithoutExecutableBits(t)
 	ctx := t.Context()
 	in, root := newInstaller(t)
 	dest := filepath.Join(root, "skills")
@@ -747,7 +747,7 @@ func TestInstallWithoutMetadataReadsAsForeign(t *testing.T) {
 // default rather than adding to it, which is visible in both directions, and
 // the same rule decides whether an installation is still intact.
 func TestInstallExecutableRuleDecidesTheMode(t *testing.T) {
-	skipWithoutInstalledModes(t)
+	skipInstallWithoutExecutableBits(t)
 	fsys := fstest.MapFS{
 		"skills/demo/SKILL.md":       &fstest.MapFile{Data: []byte("---\nname: demo\n---\n\n# Demo\n")},
 		"skills/demo/bin/tool":       &fstest.MapFile{Data: []byte("a program with no shebang\n")},
@@ -2006,10 +2006,10 @@ func copyInstalledTree(t *testing.T, from, to string) {
 	}
 }
 
-// skipWithoutInstalledModes skips a test that reads a mode back off the disk.
+// skipInstallWithoutExecutableBits skips a test that reads a mode back off the disk.
 // Windows has none to read, so a chmod there says nothing. modesMatter in
 // internal/skillfs is the same rule, unexported.
-func skipWithoutInstalledModes(t *testing.T) {
+func skipInstallWithoutExecutableBits(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the platform carries no executable bit")
